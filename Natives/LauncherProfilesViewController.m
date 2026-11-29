@@ -76,8 +76,9 @@ typedef NS_ENUM(NSUInteger, LauncherProfilesTableSection) {
             }]
     ]];
     self.createButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd menu:createMenu];
-    if(@available(iOS 19.0, *)) {
-        self.createButtonItem.sharesBackground = NO;
+    // sharesBackground only exists in the iOS 26 SDK, set it via KVC so older SDKs can still build
+    if([self.createButtonItem respondsToSelector:NSSelectorFromString(@"setSharesBackground:")]) {
+        [self.createButtonItem setValue:@NO forKey:@"sharesBackground"];
     }
 
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
