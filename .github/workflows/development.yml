@@ -13,6 +13,8 @@ on:
 jobs:
   build:
     name: Development build
+    permissions:
+      contents: write
     strategy:
       matrix:
         include:
@@ -130,3 +132,26 @@ jobs:
         with:
           name: Coral.dSYM
           path: artifacts/Coral.dSYM
+
+      - name: Publish release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-$(git rev-parse --short=7 HEAD)"
+          SUBJECT="$(git log -1 --format=%s)"
+          shopt -s nullglob
+          FILES=(artifacts/*.ipa artifacts/*.tipa)
+          if [ ${#FILES[@]} -eq 0 ]; then
+            echo "No ipa/tipa produced, nothing to release"
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+          else
+            gh release create "$TAG" "${FILES[@]}" \
+              --target "$GITHUB_SHA" \
+              --title "Build $TAG: $SUBJECT" \
+              --notes "Automatic build of $GITHUB_SHA"$'\n\n'"$(git log -1 --format=%B)" \
+              --prerelease
+          fi
