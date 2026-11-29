@@ -50,7 +50,7 @@
     }
 
     self.lineList = [contents componentsSeparatedByCharactersInSet:
-                                  [NSCharacterSet newlineCharacterSet]];
+                                  [NSCharacterSet newlineCharacterSet]].mutableCopy;
 }
 
 - (void)ensureLoaded {
