@@ -1,11 +1,25 @@
 package com.mojang.text2speech;
 
 public interface Narrator {
-    void say(final String msg, final boolean interrupt);
+    // text2speech 1.10.x (Minecraft 1.12)
+    default void say(final String msg) {
+        say(msg, true);
+    }
+
+    // text2speech 1.11.x - 1.17.x
+    default void say(final String msg, final boolean interrupt) {
+        say(msg, interrupt, 1.0f);
+    }
+
+    // text2speech 1.18.x and later
+    default void say(final String msg, final boolean interrupt, final float volume) {
+    }
 
     void clear();
 
-    boolean active();
+    default boolean active() {
+        return false;
+    }
 
     void destroy();
 
