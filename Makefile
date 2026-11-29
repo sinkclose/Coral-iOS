@@ -354,6 +354,9 @@ payload: native dep_mg java jre assets
 	cp $(WORKINGDIR)/*.dylib $(WORKINGDIR)/Coral.app/Frameworks/ || exit 1
 	cp -R $(SOURCEDIR)/JavaApp/libs/others/* $(WORKINGDIR)/Coral.app/libs/ || exit 1
 	cp $(SOURCEDIR)/JavaApp/build/*.jar $(WORKINGDIR)/Coral.app/libs/ || exit 1
+	mkdir -p $(WORKINGDIR)/Coral.app/libs/lwjgl-3.3.3 $(WORKINGDIR)/Coral.app/libs/lwjgl-3.4.1
+	mv $(WORKINGDIR)/Coral.app/libs/lwjgl-3.3.3.jar $(WORKINGDIR)/Coral.app/libs/lwjgl-3.3.3/lwjgl.jar || exit 1
+	mv $(WORKINGDIR)/Coral.app/libs/lwjgl-3.4.1.jar $(WORKINGDIR)/Coral.app/libs/lwjgl-3.4.1/lwjgl.jar || exit 1
 	cp -R $(SOURCEDIR)/JavaApp/libs/caciocavallo/* $(WORKINGDIR)/Coral.app/libs_caciocavallo || exit 1
 	cp -R $(SOURCEDIR)/JavaApp/libs/caciocavallo17/* $(WORKINGDIR)/Coral.app/libs_caciocavallo17 || exit 1
 	$(call METHOD_DIRCHECK,$(OUTPUTDIR)/Payload)
