@@ -28,7 +28,7 @@
     }
 
     // List accounts
-    NSString *listPath = [NSString stringWithFormat:@"%s/accounts", getenv("POJAV_HOME")];
+    NSString *listPath = [NSString stringWithFormat:@"%s/accounts", getenv("AME_HOME")];
     NSFileManager *fm = [NSFileManager defaultManager];
     NSArray *files = [fm contentsOfDirectoryAtPath:listPath error:nil];
     for(NSString *file in files) {
@@ -69,6 +69,8 @@
         // Remove the prefix "Demo."
         cell.textLabel.text = [selected[@"username"] substringFromIndex:5];
         cell.detailTextLabel.text = localize(@"login.option.demo", nil);
+    } else if (selected[@"clientToken"] != nil) {
+        cell.detailTextLabel.text = localize(@"login.option.elyby", nil);
     } else if (selected[@"xboxGamertag"] == nil) {
         cell.detailTextLabel.text = localize(@"login.option.local", nil);
     } else {
@@ -96,7 +98,9 @@
     [self addActivityIndicatorTo:cell];
 
     id callback = ^(id status, BOOL success) {
-        [self callbackMicrosoftAuth:status success:success forCell:cell];
+        dispatch_async(dispatch_get_main_queue(), ^(){
+            [self callbackMicrosoftAuth:status success:success forCell:cell];
+        });
     };
     [[BaseAuthenticator loadSavedName:self.accountList[indexPath.row][@"username"]] refreshTokenWithCallback:callback];
 }
@@ -107,7 +111,7 @@
 
         NSString *str = self.accountList[indexPath.row][@"username"];
         NSFileManager *fm = [NSFileManager defaultManager];
-        NSString *path = [NSString stringWithFormat:@"%s/accounts/%@.json", getenv("POJAV_HOME"), str];
+        NSString *path = [NSString stringWithFormat:@"%s/accounts/%@.json", getenv("AME_HOME"), str];
         if (self.whenDelete != nil) {
             self.whenDelete(str);
         }
@@ -235,6 +239,7 @@
         auth.authData[@"password"] = passwordField.text;
         
         id callback = ^(id status, BOOL success) {
+            dispatch_async(dispatch_get_main_queue(), ^(){
             if (cell) {
                 [self callbackMicrosoftAuth:status success:success forCell:cell];
             } else {
@@ -257,6 +262,7 @@
                     [self dismissViewControllerAnimated:YES completion:nil];
                 }
             }
+            });
         };
         
         [auth loginWithCallback:callback];
@@ -283,18 +289,18 @@
 
         NSDictionary *queryItems = [self parseQueryItems:callbackURL.absoluteString];
         if (queryItems[@"code"]) {
-            self.modalInPresentation = YES;
-            self.tableView.userInteractionEnabled = NO;
-            [self addActivityIndicatorTo:sender];
+            dispatch_async(dispatch_get_main_queue(), ^(){
+                self.modalInPresentation = YES;
+                self.tableView.userInteractionEnabled = NO;
+                [self addActivityIndicatorTo:sender];
+            });
             id callback = ^(id status, BOOL success) {
-                if ([status isKindOfClass:[NSError class]]) {
-                    sender.detailTextLabel.text = [status localizedDescription];
-                } else {
-                    if ([status isKindOfClass:[NSString class]] && [status isEqualToString:@"DEMO"]) {
-                        showDialog(localize(@"login.warn.title.demomode", nil), localize(@"login.warn.message.demomode", nil));
-                    }
-                    sender.detailTextLabel.text = status;
+                if ([status isKindOfClass:NSString.class] && [status isEqualToString:@"DEMO"] && success) {
+                    showDialog(localize(@"login.warn.title.demomode", nil), localize(@"login.warn.message.demomode", nil));
                 }
+                dispatch_async(dispatch_get_main_queue(), ^(){
+                    [self callbackMicrosoftAuth:status success:success forCell:sender];
+                });
             };
             [[[MicrosoftAuthenticator alloc] initWithInput:queryItems[@"code"]] loginWithCallback:callback];
         } else {

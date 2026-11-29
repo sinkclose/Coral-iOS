@@ -23,7 +23,9 @@ void handle_fatal_exit(int code) {
         return;
     }
 
-    [PLLogOutputView handleExitCode:code];
+    if (![PLLogOutputView handleExitCode:code]) {
+        return;
+    }
 
     if (fatalExitGroup != nil) {
         // Likely other threads are crashing, put them to sleep
@@ -67,8 +69,8 @@ void hooked_exit(int code) {
 
 void* hooked_dlopen(const char* path, int mode) {
     BOOL shouldUseDyldBypass26PPL = NO;
-    if (@available(iOS 19.0, *)) {
-        shouldUseDyldBypass26PPL = hwRedirectOrig[0] && !DeviceRequiresTXMWorkaround();
+    if (DeviceHasJITFlags(JIT_FLAG_FORCE_MIRRORED)) {
+        shouldUseDyldBypass26PPL = hwRedirectOrig[0] && !DeviceHasJITFlags(JIT_FLAG_HAS_TXM);
     }
     // Only patch Mach-O and use dyld bypass dylib is in the home dir
     // or tmp dir: LiveContainer makes a symlink to its own tmp dir so checking home dir alone would fail
@@ -171,7 +173,7 @@ int hooked_open(const char *path, int oflag, ...) {
     mode_t mode = va_arg(args, int);
     va_end(args);
     if (path && !strcmp(path, "/etc/resolv.conf")) {
-        return orig_open([NSString stringWithFormat:@"%s/resolv.conf", getenv("POJAV_HOME")].UTF8String, oflag, mode);
+        return orig_open([NSString stringWithFormat:@"%s/resolv.conf", getenv("AME_HOME")].UTF8String, oflag, mode);
     }
 
     return orig_open(path, oflag, mode);

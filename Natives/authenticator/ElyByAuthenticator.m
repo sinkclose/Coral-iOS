@@ -18,7 +18,7 @@ static NSError* createError(NSString *message, NSInteger code) {
 @implementation ElyByAuthenticator
 
 - (NSString *)getAuthlibInjectorPath {
-    NSString *path = [NSString stringWithFormat:@"%s/authlib-injector/%@", getenv("POJAV_HOME"), AUTHLIB_INJECTOR_FILE];
+    NSString *path = [NSString stringWithFormat:@"%s/authlib-injector/%@", getenv("AME_HOME"), AUTHLIB_INJECTOR_FILE];
     return path;
 }
 
@@ -28,7 +28,7 @@ static NSError* createError(NSString *message, NSInteger code) {
 }
 
 - (void)downloadAuthlibInjector:(void (^)(BOOL success, NSError *error))completion {
-    NSString *dirPath = [NSString stringWithFormat:@"%s/authlib-injector", getenv("POJAV_HOME")];
+    NSString *dirPath = [NSString stringWithFormat:@"%s/authlib-injector", getenv("AME_HOME")];
     NSString *filePath = [self getAuthlibInjectorPath];
     
     // Создаем директорию если она не существует
@@ -49,7 +49,12 @@ static NSError* createError(NSString *message, NSInteger code) {
     NSURLSessionDownloadTask *downloadTask = [manager downloadTaskWithRequest:request progress:nil destination:^NSURL *(NSURL *targetPath, NSURLResponse *response) {
         return [NSURL fileURLWithPath:filePath];
     } completionHandler:^(NSURLResponse *response, NSURL *filePath, NSError *error) {
+        NSInteger status = [(NSHTTPURLResponse *)response isKindOfClass:NSHTTPURLResponse.class] ? [(NSHTTPURLResponse *)response statusCode] : 200;
+        if (!error && status != 200) {
+            error = createError([NSString stringWithFormat:@"HTTP %ld", (long)status], status);
+        }
         if (error) {
+            [[NSFileManager defaultManager] removeItemAtPath:[self getAuthlibInjectorPath] error:nil];
             completion(NO, error);
         } else {
             completion(YES, nil);
