@@ -2,11 +2,22 @@
 #import "ElyByAuthenticator.h"
 #import "../ios_uikit_bridge.h"
 #import "../utils.h"
+#import <CommonCrypto/CommonDigest.h>
 
-// URL для скачивания authlib-injector
-#define AUTHLIB_INJECTOR_URL @"https://github.com/yushijinhun/authlib-injector/releases/download/v1.2.5/authlib-injector-1.2.5.jar"
+// Метаданные последней сборки authlib-injector (version, download_url, checksums.sha256)
+#define AUTHLIB_INJECTOR_LATEST_URL @"https://authlib-injector.yushi.moe/artifact/latest.json"
 #define AUTHLIB_INJECTOR_FILE @"authlib-injector.jar"
 #define ELYBY_API_ROOT @"https://authserver.ely.by"
+
+static NSString* sha256Hex(NSData *data) {
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(data.bytes, (CC_LONG)data.length, digest);
+    NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
+        [hex appendFormat:@"%02x", digest[i]];
+    }
+    return hex;
+}
 
 // Функция-помощник для создания NSError
 static NSError* createError(NSString *message, NSInteger code) {
@@ -27,64 +38,91 @@ static NSError* createError(NSString *message, NSInteger code) {
     return [[NSFileManager defaultManager] fileExistsAtPath:path];
 }
 
-- (void)downloadAuthlibInjector:(void (^)(BOOL success, NSError *error))completion {
-    NSString *dirPath = [NSString stringWithFormat:@"%s/authlib-injector", getenv("AME_HOME")];
-    NSString *filePath = [self getAuthlibInjectorPath];
-    
-    // Создаем директорию если она не существует
-    NSError *error;
-    [[NSFileManager defaultManager] createDirectoryAtPath:dirPath withIntermediateDirectories:YES attributes:nil error:&error];
-    if (error) {
-        completion(NO, error);
-        return;
-    }
-    
-    // Скачиваем файл authlib-injector
-    NSURLSessionConfiguration *configuration = [NSURLSessionConfiguration defaultSessionConfiguration];
-    AFURLSessionManager *manager = [[AFURLSessionManager alloc] initWithSessionConfiguration:configuration];
-    
-    NSURL *URL = [NSURL URLWithString:AUTHLIB_INJECTOR_URL];
-    NSURLRequest *request = [NSURLRequest requestWithURL:URL];
-    
-    NSURLSessionDownloadTask *downloadTask = [manager downloadTaskWithRequest:request progress:nil destination:^NSURL *(NSURL *targetPath, NSURLResponse *response) {
-        return [NSURL fileURLWithPath:filePath];
-    } completionHandler:^(NSURLResponse *response, NSURL *filePath, NSError *error) {
-        NSInteger status = [(NSHTTPURLResponse *)response isKindOfClass:NSHTTPURLResponse.class] ? [(NSHTTPURLResponse *)response statusCode] : 200;
+- (void)fetchLatestAuthlibInjectorInfo:(void (^)(NSDictionary *info, NSError *error))completion {
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:AUTHLIB_INJECTOR_LATEST_URL]
+        cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:15];
+    [[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? [(NSHTTPURLResponse *)response statusCode] : 200;
         if (!error && status != 200) {
             error = createError([NSString stringWithFormat:@"HTTP %ld", (long)status], status);
         }
-        if (error) {
-            [[NSFileManager defaultManager] removeItemAtPath:[self getAuthlibInjectorPath] error:nil];
-            completion(NO, error);
-        } else {
-            completion(YES, nil);
+        NSDictionary *info = nil;
+        if (!error && data) {
+            id json = [NSJSONSerialization JSONObjectWithData:data options:kNilOptions error:&error];
+            info = [json isKindOfClass:NSDictionary.class] ? json : nil;
         }
-    }];
-    [downloadTask resume];
+        if (!error && ![info[@"download_url"] hasPrefix:@"https://"]) {
+            error = createError(@"Invalid authlib-injector metadata", 1019);
+        }
+        completion(error ? nil : info, error);
+    }] resume];
+}
+
+- (void)downloadAuthlibInjector:(NSDictionary *)info completion:(void (^)(BOOL success, NSError *error))completion {
+    NSString *dirPath = [NSString stringWithFormat:@"%s/authlib-injector", getenv("AME_HOME")];
+    NSError *dirError;
+    [[NSFileManager defaultManager] createDirectoryAtPath:dirPath withIntermediateDirectories:YES attributes:nil error:&dirError];
+    if (dirError) {
+        completion(NO, dirError);
+        return;
+    }
+
+    NSString *expectedSha = [info[@"checksums"][@"sha256"] lowercaseString];
+    NSString *destPath = [self getAuthlibInjectorPath];
+    [[NSURLSession.sharedSession downloadTaskWithURL:[NSURL URLWithString:info[@"download_url"]] completionHandler:^(NSURL *location, NSURLResponse *response, NSError *error) {
+        NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? [(NSHTTPURLResponse *)response statusCode] : 200;
+        if (!error && status != 200) {
+            error = createError([NSString stringWithFormat:@"HTTP %ld", (long)status], status);
+        }
+        NSData *data = error ? nil : [NSData dataWithContentsOfURL:location];
+        if (!error && data.length == 0) {
+            error = createError(@"Empty authlib-injector download", 1021);
+        }
+        if (!error && expectedSha.length > 0 && ![sha256Hex(data) isEqualToString:expectedSha]) {
+            error = createError(@"authlib-injector checksum mismatch", 1022);
+        }
+        if (!error) {
+            [data writeToFile:destPath options:NSDataWritingAtomic error:&error];
+        }
+        completion(error == nil, error);
+    }] resume];
 }
 
 - (void)ensureAuthlibInjectorWithCompletion:(void (^)(BOOL success, NSError *error))completion {
-    if ([self isAuthlibInjectorDownloaded]) {
-        completion(YES, nil);
-    } else {
-        NSLog(@"[ElyByAuthenticator] Downloading authlib-injector from %@", AUTHLIB_INJECTOR_URL);
-        [self downloadAuthlibInjector:^(BOOL success, NSError *error) {
-            if (!success) {
-                NSLog(@"[ElyByAuthenticator] Failed to download authlib-injector: %@", error.localizedDescription);
-                
-                // Создаем более информативное сообщение об ошибке
-                NSString *errorMessage = [NSString stringWithFormat:@"Не удалось загрузить authlib-injector для Ely.by авторизации: %@", error.localizedDescription];
-                NSError *customError = [NSError errorWithDomain:@"ElyByAuthenticator" 
-                                                          code:1001 
-                                                      userInfo:@{NSLocalizedDescriptionKey: errorMessage}];
-                
-                completion(NO, customError);
-            } else {
-                NSLog(@"[ElyByAuthenticator] Successfully downloaded authlib-injector");
+    BOOL hasLocal = [self isAuthlibInjectorDownloaded];
+    void (^fail)(NSError *) = ^(NSError *error) {
+        NSLog(@"[ElyByAuthenticator] Failed to update authlib-injector: %@", error.localizedDescription);
+        if (hasLocal) {
+            NSLog(@"[ElyByAuthenticator] Using previously downloaded authlib-injector");
+            completion(YES, nil);
+            return;
+        }
+        NSString *errorMessage = [NSString stringWithFormat:@"Не удалось загрузить authlib-injector для Ely.by авторизации: %@", error.localizedDescription];
+        completion(NO, createError(errorMessage, 1001));
+    };
+
+    [self fetchLatestAuthlibInjectorInfo:^(NSDictionary *info, NSError *error) {
+        if (!info) {
+            fail(error);
+            return;
+        }
+        NSString *expectedSha = [info[@"checksums"][@"sha256"] lowercaseString];
+        NSData *local = hasLocal ? [NSData dataWithContentsOfFile:[self getAuthlibInjectorPath]] : nil;
+        if (local && expectedSha.length > 0 && [sha256Hex(local) isEqualToString:expectedSha]) {
+            NSLog(@"[ElyByAuthenticator] authlib-injector %@ is up to date", info[@"version"]);
+            completion(YES, nil);
+            return;
+        }
+        NSLog(@"[ElyByAuthenticator] Downloading authlib-injector %@ from %@", info[@"version"], info[@"download_url"]);
+        [self downloadAuthlibInjector:info completion:^(BOOL success, NSError *error) {
+            if (success) {
+                NSLog(@"[ElyByAuthenticator] Successfully downloaded authlib-injector %@", info[@"version"]);
                 completion(YES, nil);
+            } else {
+                fail(error);
             }
         }];
-    }
+    }];
 }
 
 // Метод для получения аргументов JVM для authlib-injector
