@@ -308,6 +308,8 @@ jre: native
 dep_mg:
 	echo '[Amethyst v$(VERSION)] dep_mg - start'
 	mkdir -p $(WORKINGDIR)/mobileglues
+	cd $(SOURCEDIR)/Natives/external/MobileGlues && \
+		(git apply -R --check $(SOURCEDIR)/patches/mobileglues-ios.patch >/dev/null 2>&1 || git apply $(SOURCEDIR)/patches/mobileglues-ios.patch)
 	cd $(WORKINGDIR)/mobileglues && cmake \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DMACOS="1" \
