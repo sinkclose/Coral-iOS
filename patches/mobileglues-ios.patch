@@ -11,6 +11,30 @@ index 0426186..b9c3cf2 100644
      # Calls between this library's own translation units must land in this
      # library. Without this, an internal call to an exported gl* symbol goes
      # through a preemptible PLT slot, and in an Android app process the system
+diff --git a/MobileGlues-cpp/egl/trace.h b/MobileGlues-cpp/egl/trace.h
+index 61cf26f..4b00f06 100644
+--- a/MobileGlues-cpp/egl/trace.h
++++ b/MobileGlues-cpp/egl/trace.h
+@@ -34,9 +34,19 @@
+ 
+ // A thread id, via the syscall rather than gettid(), which bionic only exposes as
+ // a real symbol from API 30 and this library targets 21.
++#ifdef __APPLE__
++#include <pthread.h>
++#include <stdint.h>
++static inline int mg_egl_tid(void) {
++    uint64_t tid = 0;
++    pthread_threadid_np(NULL, &tid);
++    return (int)tid;
++}
++#else
+ static inline int mg_egl_tid(void) {
+     return (int)syscall(__NR_gettid);
+ }
++#endif
+ 
+ #if MG_EGL_TRACE
+ #define EGL_TRACE(...) LOG_I(__VA_ARGS__)
 diff --git a/MobileGlues-cpp/gl/framebuffer.cpp b/MobileGlues-cpp/gl/framebuffer.cpp
 index cb2585a..8a41eb2 100644
 --- a/MobileGlues-cpp/gl/framebuffer.cpp
