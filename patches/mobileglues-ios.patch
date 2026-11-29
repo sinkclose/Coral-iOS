@@ -55,3 +55,19 @@ index cb2585a..8a41eb2 100644
  
  // Wrapped for the same reason glReadPixels is: the source is the read framebuffer,
  // and while FSR1 is on the application's framebuffer 0 is not where its frame is.
+diff --git a/MobileGlues-cpp/glx/lookup.cpp b/MobileGlues-cpp/glx/lookup.cpp
+index 7d1ab77..d2d5004 100644
+--- a/MobileGlues-cpp/glx/lookup.cpp
++++ b/MobileGlues-cpp/glx/lookup.cpp
+@@ -51,7 +51,10 @@ void* glXGetProcAddress(const char* name) {
+     LOG()
+     std::string real_func_name = handle_multidraw_func_name(std::string(name));
+ #ifdef __APPLE__
+-    return dlsym((void*)(~(uintptr_t)0), real_func_name.c_str());
++    // (void*)~0 is RTLD_NEXT on Darwin, which skips libmobileglues itself and hands
++    // the app raw ANGLE entry points, bypassing every GL translation wrapper.
++    // RTLD_SELF starts the search in this image so the exported wrappers win.
++    return dlsym(RTLD_SELF, real_func_name.c_str());
+ #else
+ 
+     void* proc = nullptr;

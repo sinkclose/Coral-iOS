@@ -310,6 +310,8 @@ dep_mg:
 	mkdir -p $(WORKINGDIR)/mobileglues
 	cd $(SOURCEDIR)/Natives/external/MobileGlues && \
 		(git apply -R --check $(SOURCEDIR)/patches/mobileglues-ios.patch >/dev/null 2>&1 || git apply $(SOURCEDIR)/patches/mobileglues-ios.patch)
+	cd $(SOURCEDIR)/Natives/external/MobileGlues/MobileGlues-cpp/3rdparty/glslang && \
+		(git apply -R --check $(SOURCEDIR)/patches/glslang-swizzle-lvalue-guards.patch >/dev/null 2>&1 || git apply $(SOURCEDIR)/patches/glslang-swizzle-lvalue-guards.patch)
 	cd $(WORKINGDIR)/mobileglues && cmake \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DMACOS="1" \
